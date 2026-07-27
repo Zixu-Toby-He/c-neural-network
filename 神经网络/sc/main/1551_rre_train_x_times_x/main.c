@@ -25,6 +25,9 @@
 
 #include "other.h"
 
+#define 项目名 "1551_rre_train_x_times_x"
+#define 训练轮数 (1024 * 1024)
+
 static int get_exe_dir(char* out_dir, size_t out_dir_size)
 {
 	if (out_dir == NULL || out_dir_size == 0)
@@ -99,14 +102,48 @@ static int 写出推理结果(神经网络_t* 神经网络, 数据集_t* 推理�
 		return 0;
 	}
 
-	fprintf(文件, "x,y_aim,y_prd,diff\n");
+	fprintf(文件, "x,y_aim,y_prd,diff");
+	for (unsigned int 层索引 = 0; 层索引 < (*神经网络).层数; 层索引++)
+	{
+		单层神经网络_t* 单层 = &(*神经网络).所有层[层索引];
+		for (unsigned int 神经元索引 = 0; 神经元索引 < (*单层).传出参数个数; 神经元索引++)
+		{
+			fprintf(文件, ",l%u_n%u", 层索引 + 1, 神经元索引 + 1);
+		}
+	}
+	fprintf(文件, "\n");
+
+	unsigned int 下一个打印节点 = 1;
+	unsigned int 总打印节点数 = 16;
 	for (size_t i = 0; i < (*推理集).结果集数量; i++)
 	{
 		double 推理结果[1];
-		double* 自变量 = 数据集_获取一组自变量参数(推理集, i);
-		double* 函数值 = 数据集_获取一组函数值参数(推理集, i);
+		double* 自变量 = 数据集_获取一组自变量参数(推理集, (unsigned int)i);
+		double* 函数值 = 数据集_获取一组函数值参数(推理集, (unsigned int)i);
 		推理计算(神经网络, 推理结果, 自变量);
-		fprintf(文件, "%.10g,%.10g,%.10g,%.10g\n", 自变量[0], 函数值[0], 推理结果[0], 推理结果[0] - 函数值[0]);
+		fprintf(文件, "%.10g,%.10g,%.10g,%.10g", 自变量[0], 函数值[0], 推理结果[0], 推理结果[0] - 函数值[0]);
+		for (unsigned int 层索引 = 0; 层索引 < (*神经网络).层数; 层索引++)
+		{
+			单层神经网络_t* 单层 = &(*神经网络).所有层[层索引];
+			for (unsigned int 神经元索引 = 0; 神经元索引 < (*单层).传出参数个数; 神经元索引++)
+			{
+				fprintf(文件, ",%.10g", (*单层).该层激励数值[神经元索引]);
+			}
+		}
+		fprintf(文件, "\n");
+		while (
+			下一个打印节点 <= 总打印节点数 &&
+			(unsigned long long)(i + 1) * 总打印节点数 >= (unsigned long long)(*推理集).结果集数量 * 下一个打印节点
+		)
+		{
+			printf(
+				"推理结果写出进度：%.2f%% (%zu/%u)\n",
+				100.0 * 下一个打印节点 / 总打印节点数,
+				i + 1,
+				(*推理集).结果集数量
+			);
+			下一个打印节点++;
+		}
 	}
 
 	fclose(文件);
@@ -144,12 +181,12 @@ int main()
 		return 1;
 	}
 
-	join_path(权重文本路径, sizeof(权重文本路径), 输出目录, "result_weight_121_x_times_x.txt");
-	join_path(权重原始数据路径, sizeof(权重原始数据路径), 输出目录, "result_weight_121_x_times_x_raw.bin");
-	join_path(推理结果路径, sizeof(推理结果路径), 输出目录, "result_predict_121_x_times_x.csv");
+	join_path(权重文本路径, sizeof(权重文本路径), 输出目录, "result_weight_" 项目名 ".txt");
+	join_path(权重原始数据路径, sizeof(权重原始数据路径), 输出目录, "result_weight_" 项目名 "_raw.bin");
+	join_path(推理结果路径, sizeof(推理结果路径), 输出目录, "result_predict_" 项目名 ".csv");
 	join_path(训练日志路径, sizeof(训练日志路径), 输出目录, "train.csv");
 
-	训练_带日志(神经网络, (训练集_t*)训练集, 1024 * 1024, 训练日志路径);
+	训练_带日志(神经网络, (训练集_t*)训练集, 训练轮数, 训练日志路径);
 
 	写入到txt文件(神经网络, 权重文本路径);
 	写入到bin文件(神经网络, 权重原始数据路径, !判断是否有非标激励函数());

@@ -26,6 +26,8 @@ void relu激励函数     (double* 结果, double* 参数, unsigned int 参数�
 // LeakyReLU(x) = (x>0)? x : x*系数
 // 系数 = *(double*)调节参数
 void leakyrelu激励函数(double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数);
+// CELU(x) = (x>0)?x:(exp(x)-1)
+void celu激励函数     (double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数);
 
 // Softmax归一化函数：{a_n} -> { exp(a_n) / sum(exp(a_n)) }
 void softmax归一化函数(double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数);

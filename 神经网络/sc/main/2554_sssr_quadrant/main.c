@@ -26,7 +26,7 @@
 #include "other.h"
 
 #define 项目名 "2554_sssr_quadrant"
-#define 训练轮数 256
+#define 训练轮数 512
 
 static int get_exe_dir(char* out_dir, size_t out_dir_size)
 {
@@ -102,7 +102,18 @@ static int 写出推理结果(神经网络_t* 神经网络, 数据集_t* 推理�
 		return 0;
 	}
 
-	fprintf(文件, "x,y,q1_aim,q2_aim,q3_aim,q4_aim,q1_prd,q2_prd,q3_prd,q4_prd,d1,d2,d3,d4\n");
+	fprintf(文件, "x,y,q1_aim,q2_aim,q3_aim,q4_aim,q1_prd,q2_prd,q3_prd,q4_prd,d1,d2,d3,d4");
+	for (unsigned int 层索引 = 0; 层索引 < (*神经网络).层数; 层索引++)
+	{
+		单层神经网络_t* 单层 = &(*神经网络).所有层[层索引];
+		for (unsigned int 神经元索引 = 0; 神经元索引 < (*单层).传出参数个数; 神经元索引++)
+		{
+			fprintf(文件, ",l%u_n%u", 层索引 + 1, 神经元索引 + 1);
+		}
+	}
+	fprintf(文件, "\n");
+	unsigned int 下一个打印节点 = 1;
+	unsigned int 总打印节点数 = 16;
 	for (size_t i = 0; i < (*推理集).结果集数量; i++)
 	{
 		double 推理结果[4];
@@ -110,7 +121,7 @@ static int 写出推理结果(神经网络_t* 神经网络, 数据集_t* 推理�
 		double* 函数值 = 数据集_获取一组函数值参数(推理集, (unsigned int)i);
 		推理计算(神经网络, 推理结果, 自变量);
 		fprintf(文件,
-			"%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g\n",
+			"%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g,%.10g",
 			自变量[0],
 			自变量[1],
 			函数值[0],
@@ -126,6 +137,28 @@ static int 写出推理结果(神经网络_t* 神经网络, 数据集_t* 推理�
 			推理结果[2] - 函数值[2],
 			推理结果[3] - 函数值[3]
 		);
+		for (unsigned int 层索引 = 0; 层索引 < (*神经网络).层数; 层索引++)
+		{
+			单层神经网络_t* 单层 = &(*神经网络).所有层[层索引];
+			for (unsigned int 神经元索引 = 0; 神经元索引 < (*单层).传出参数个数; 神经元索引++)
+			{
+				fprintf(文件, ",%.10g", (*单层).该层激励数值[神经元索引]);
+			}
+		}
+		fprintf(文件, "\n");
+		while (
+			下一个打印节点 <= 总打印节点数 &&
+			(unsigned long long)(i + 1) * 总打印节点数 >= (unsigned long long)(*推理集).结果集数量 * 下一个打印节点
+		)
+		{
+			printf(
+				"推理结果写出进度：%.2f%% (%zu/%u)\n",
+				100.0 * 下一个打印节点 / 总打印节点数,
+				i + 1,
+				(*推理集).结果集数量
+			);
+			下一个打印节点++;
+		}
 	}
 
 	fclose(文件);

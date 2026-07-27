@@ -96,13 +96,22 @@ void leakyrelu激励函数(double* 结果, double* 参数, unsigned int 参数�
 	}
 }
 
-// ELU(x) = (x>0)?x:(e^x-1)
-void elu激励函数(double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数)
+// CELU(x) = (x>0)?x:(e^x-1)
+void celu激励函数(double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数)
 {
 	(void)调节参数;
 	for (unsigned int i = 0; i < 参数个数; i++)
 	{
 		结果[i] = (参数[i] > 0)?(参数[i]):(exp(参数[i]) - 1);
+	}
+}
+// ELU(x) = (x>0)?x:系数*(e^x-1)
+void elu激励函数(double* 结果, double* 参数, unsigned int 参数个数, void* 调节参数)
+{
+	double elu参数 = *((double*)调节参数);
+	for (unsigned int i = 0; i < 参数个数; i++)
+	{
+		结果[i] = (参数[i] > 0)?(参数[i]):(elu参数*(exp(参数[i]) - 1));
 	}
 }
 // Softmax归一化函数：{a_n} -> { exp(a_n) / sum(exp(a_n)) }
@@ -135,12 +144,12 @@ static struct
 	{ 绝对值激励函数,    "绝对值激励函数",    "a"    },
 	{ relu激励函数,      "relu激励函数",      "relu" },
 	{ leakyrelu激励函数, "leakyrelu激励函数", "lkrl" },
+	{ celu激励函数,      "celu激励函数",      "celu" },
 	{ sigmoid激励函数,   "sigmoid激励函数",   "sgmd" },
 	{ tanh激励函数,      "tanh激励函数",      "tanh" },
 	{ 指数激励函数,      "指数激励函数",      "exp0" },
 	{ 指数减一激励函数,  "指数减一激励函数",  "exp1" },
 	{ softmax归一化函数, "softmax归一化函数", "sfmx" },
-	{ NULL,              NULL               , NULL   },
 	{ NULL,              NULL               , NULL   },
 	{ NULL,              NULL               , NULL   },
 	{ NULL,              NULL               , NULL   },
