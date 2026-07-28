@@ -1,0 +1,10 @@
+dataset/sklearn_1499_label_2.png
+dataset/sklearn_0243_label_2.png
+dataset/sklearn_1241_label_2.png
+dataset/sklearn_0054_label_2.png
+dataset/sklearn_1531_label_2.png
+dataset/digit_087_label_2.png
+dataset/sklearn_0398_label_2.png
+dataset/sklearn_0180_label_2.png
+dataset/sklearn_1234_label_2.png
+dataset/sklearn_0979_label_2.png
