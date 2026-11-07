@@ -645,7 +645,7 @@ static void write_layer_text(FILE* file, int layer_index, int in_size, int out_s
 		}
 		fprintf(file, "%10.3e\n", biases[row]);
 	}
-	fprintf(file, "    actvate: %s\n", activation_name);
+	fprintf(file, "    activate: %s\n", activation_name);
 	fprintf(file, "\n");
 }
 

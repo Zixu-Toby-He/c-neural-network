@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <math.h>
+#include <string.h>
 
 #include "activate.h"
 
@@ -195,6 +196,34 @@ bool 判断是否有非标激励函数(void)
 	return !标准激励函数库;
 }
 
+static uintptr_t 规范化激励函数地址(激励函数_t 激励函数)
+{
+	uintptr_t 地址 = (uintptr_t)激励函数;
+#if defined(__x86_64__) || defined(_M_X64)
+	const unsigned char* 指令 = (const unsigned char*)地址;
+
+	// 跨动态库传入时，函数地址可能是跳转到实际函数的导入桩。
+	if (指令 != NULL && 指令[0] == 0xFF && 指令[1] == 0x25)
+	{
+		int32_t 偏移;
+		memcpy(&偏移, 指令 + 2, sizeof(偏移));
+		uintptr_t 跳转表项地址 = 地址 + 6 + (intptr_t)偏移;
+		uintptr_t 实际地址;
+		memcpy(&实际地址, (const void*)跳转表项地址, sizeof(实际地址));
+		if (实际地址 != 0)
+		{
+			return 实际地址;
+		}
+	}
+#endif
+	return 地址;
+}
+
+static bool 是同一个激励函数(激励函数_t 左, 激励函数_t 右)
+{
+	return 左 == 右 || 规范化激励函数地址(左) == 规范化激励函数地址(右);
+}
+
 const char* 获取激活函数短名(激励函数_t 激励函数)
 {
 	for (uint8_t 序号 = 0; 序号 < 最大个数; 序号++)
@@ -203,7 +232,7 @@ const char* 获取激活函数短名(激励函数_t 激励函数)
 		{
 			break;
 		}
-		if (激励函数集合[序号].函数指针 == 激励函数)
+		if (是同一个激励函数(激励函数集合[序号].函数指针, 激励函数))
 		{
 			return 激励函数集合[序号].短名;
 		}
@@ -219,7 +248,7 @@ const char* 获取激活函数名称(激励函数_t 激励函数)
 		{
 			break;
 		}
-		if (激励函数集合[序号].函数指针 == 激励函数)
+		if (是同一个激励函数(激励函数集合[序号].函数指针, 激励函数))
 		{
 			return 激励函数集合[序号].函数名称;
 		}
