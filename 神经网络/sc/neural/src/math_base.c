@@ -148,7 +148,6 @@ double 梯度下降求解(double* 结果, double* 起始点, unsigned int 维数
 				if (计算函数(下一步参数, 维数, 状态参数) >= 上一步函数值)
 				{
 					步长  /= 2;
-					delta /= 2;
 					固定长度方向化_本地修改(梯度信息, 维数, 步长);
 					for (unsigned int counting_1 = 0; counting_1 < 维数; counting_1++)
 					{
@@ -164,6 +163,8 @@ double 梯度下降求解(double* 结果, double* 起始点, unsigned int 维数
 			{
 				break;
 			}
+			// 这一步成功了，放大步长试探更好的尺度；失败时会自动折半回来
+			步长 *= 1.5;
 		}	
 	}
 	memcpy(结果, 下一步参数, 维数*sizeof(double));
@@ -200,7 +201,6 @@ double 梯度下降求解_本地修改(double* 结果, unsigned int 维数, 计�
 				if (计算函数(结果, 维数, 状态参数) >= 上一步函数值)
 				{
 					步长  /= 2;
-					delta /= 2;
 					固定长度方向化_本地修改(梯度信息, 维数, 步长);
 					for (unsigned int counting_1 = 0; counting_1 < 维数; counting_1++)
 					{
@@ -216,6 +216,8 @@ double 梯度下降求解_本地修改(double* 结果, unsigned int 维数, 计�
 			{
 				break;
 			}
+			// 这一步成功了，放大步长试探更好的尺度；失败时会自动折半回来
+			步长 *= 1.5;
 		}	
 	}
 	free(梯度信息);

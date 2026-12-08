@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#include "activate.h"
+#include "vector_op.h"
 
 typedef struct 训练集_t
 {
@@ -15,40 +15,60 @@ typedef struct 训练集_t
 }
 训练集_t;
 
-typedef struct 单层神经网络_t
-{
-	unsigned int 传入参数个数;
-	unsigned int 传出参数个数;
-	double*      变换矩阵;       // 变换矩阵维度信息：in_num * out_num
-	激励函数_t   激励函数;
-	double*      该层传入数值;
-	double*      该层线性数值;
-	double*      该层激励数值;
-}
-单层神经网络_t;
-
+/*
+ * 神经网络 = 一棵向量算子图 + 一块把所有可训练参数串起来的连续内存。
+ *
+ * 以前网络只是一串“矩阵 + 激励”的固定结构；现在网络只认一个顶层 向量算子_t，
+ * 所以任意形状的算子图（多分支、残差、甚至整个卷积）都能直接拿来做推理和训练。
+ * 训练时把参数池当成一个长向量做梯度下降，与具体算子结构无关。
+ */
 typedef struct 神经网络_t
 {
-	unsigned int 层数;
-	unsigned int* 各层参数个数;
-	单层神经网络_t* 所有层;
-	double* 缓存池;
-	unsigned int 矩阵参数个数;
-	unsigned int 总空间大小;
+	向量算子_t* 算子;
+	double*     参数池;
+	unsigned int 参数个数;
 }
 神经网络_t;
 
+// 由一棵算子图建网络；无论成功与否都会接管（或销毁）传入的算子
+神经网络_t* 神经网络_新建(向量算子_t* 顶层算子);
 
-
+// 兼容旧写法的便捷构造：自动拼成
+//   串联( [矩阵, 激励], [矩阵, 激励], ... )
 神经网络_t* 新建神经网络(unsigned int 层数, unsigned int* 各层参数个数, 激励函数_t* 各层激励函数);
 
-void 推理计算(神经网络_t* 网络,double* 输出结果, double* 输入参数);
+unsigned int 神经网络_输入维数(神经网络_t* 网络);
+unsigned int 神经网络_输出维数(神经网络_t* 网络);
+unsigned int 神经网络_参数个数(神经网络_t* 网络);
+向量算子_t*  神经网络_算子(神经网络_t* 网络);
+double*      神经网络_参数池(神经网络_t* 网络);
+
+// 给所有矩阵参数赋 [-幅度, 幅度] 的均匀随机数，偏置置 0
+void 神经网络_随机初始化(神经网络_t* 网络, unsigned int 种子, double 幅度);
+void 神经网络_清零参数(神经网络_t* 网络);
+
+void 推理计算(神经网络_t* 网络, double* 输出结果, double* 输入参数);
+
+// 数据集上的平方误差之和，训练日志里用它衡量拟合程度
+double 神经网络_误差(神经网络_t* 网络, 训练集_t* 训练集);
 
 void 训练(神经网络_t* 网络, 训练集_t* 训练集, unsigned int 训练轮数);
 void 训练_带日志(神经网络_t* 网络, 训练集_t* 训练集, unsigned int 训练轮数, char* 日志文件路径);
 
-void 写入到bin文件(神经网络_t* 网络, char* 文件路径, bool 是否为标准激励函数库);
-void 写入到txt文件(神经网络_t* 网络, char* 文件路径);
+// 用同一套有限差分梯度，但改用 Adam 自适应步长。
+// 对参数量不大、曲率差距大的小网络，通常比固定步长的梯度下降收敛快得多。
+void 训练_Adam(
+	神经网络_t* 网络,
+	训练集_t* 训练集,
+	unsigned int 迭代次数,
+	double 学习率,
+	char* 日志文件路径
+);
+
+/* 二进制模型：保存的是整棵算子图，读取后可以直接推理或继续训练 */
+bool        写入到bin文件(神经网络_t* 网络, char* 文件路径);
+神经网络_t* 从bin文件读取(char* 文件路径);
+bool        写入到txt文件(神经网络_t* 网络, char* 文件路径);
 
 void 销毁神经网络(神经网络_t* 网络);
 

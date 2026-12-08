@@ -106,8 +106,8 @@ $(NEURAL_TARGET): $(NEURAL_OBJS) | prepare_neural
 
 define DEFINE_MAIN_PROJECT
 MAIN_SRCS_$1 := $$(wildcard sc/main/$1/*.c)
-MAIN_OBJS_$1 := $$(patsubst sc/main/$1/%.c,$(MAIN_BUILD_ROOT)/$1/%.o,$$(MAIN_SRCS_$1))
-MAIN_CFLAGS_$1 := $(BASE_CFLAGS) -Isc/main/$1 -Isc/neural/include
+MAIN_OBJS_$1 := $$(patsubst sc/main/$1/%.c,$(MAIN_BUILD_ROOT)/$1/%.o,$$(MAIN_SRCS_$1)) $(MAIN_BUILD_ROOT)/$1/demo_util.o
+MAIN_CFLAGS_$1 := $(BASE_CFLAGS) -Isc/main/$1 -Isc/common -Isc/neural/include
 
 .PHONY: prepare_main_$1
 prepare_main_$1: prepare_neural
@@ -115,6 +115,10 @@ prepare_main_$1: prepare_neural
 
 $(MAIN_BUILD_ROOT)/$1/%.o: sc/main/$1/%.c | prepare_main_$1
 	$$(UTF8_PREFIX) $$(CC) $$(MAIN_CFLAGS_$1) -c $$< -o $$@
+
+# 每个示例都编译一份共用的演示工具，互不干扰
+$(MAIN_BUILD_ROOT)/$1/demo_util.o: sc/common/demo_util.c | prepare_main_$1
+	$$(UTF8_PREFIX) $$(CC) $(BASE_CFLAGS) -Isc/common -Isc/neural/include -c $$< -o $$@
 
 $(RUN_ROOT_DIR)/$1$(EXEEXT): $$(MAIN_OBJS_$1) $(NEURAL_TARGET) | prepare_main_$1
 	$$(UTF8_PREFIX) $$(CC) $$(MAIN_OBJS_$1) $$(MAIN_LINK_FLAGS) $$(MAIN_NEURAL_LIB) $$(LDFLAGS) $$(LDLIBS) -o $$@
