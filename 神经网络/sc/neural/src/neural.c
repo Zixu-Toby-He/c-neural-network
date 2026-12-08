@@ -351,7 +351,7 @@ void 写入到txt文件(神经网络_t* 网络, char* 文件路径)
 			}
 			fprintf(文件, "\n");
 		}
-		fprintf(文件, "    actvate: %s\n", 获取激活函数名称((*单层).激励函数));
+		fprintf(文件, "    activate: %s\n", 获取激活函数名称((*单层).激励函数));
 		fprintf(文件, "\n");
 	}
 
