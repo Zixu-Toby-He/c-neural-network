@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """可视化示例 05（用卷积算子处理真实照片）的输出。
 
-读取脚本旁边的 flower.pgm，以及 output/05_conv_operator 下的 blur.pgm / edge.pgm，
+读取脚本旁边的 flower.png，以及 output/05_conv_operator 下的 blur.png / edge.png，
 生成 05_conv_operator.png：原图、高斯模糊、高频边缘。
 """
 
 import os
 
 import numpy as np
+from PIL import Image
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -19,52 +20,19 @@ matplotlib.rcParams["axes.unicode_minus"] = False
 输出目录 = os.path.join(基础目录, "output", "05_conv_operator")
 
 
-def 读取PGM(路径):
-	"""读取 P5 二进制 PGM，返回 uint8 二维数组。"""
-	with open(路径, "rb") as 文件:
-		数据 = 文件.read()
-	if 数据[:2] != b"P5":
-		raise ValueError("不是 P5 格式的 PGM：" + 路径)
-
-	位置 = 2
-
-	def 下一个整数():
-		nonlocal 位置
-		# 跳过空白和 # 注释
-		while 位置 < len(数据):
-			字节 = 数据[位置:位置 + 1]
-			if 字节 in b" \t\r\n":
-				位置 += 1
-			elif 字节 == b"#":
-				while 位置 < len(数据) and 数据[位置:位置 + 1] != b"\n":
-					位置 += 1
-			else:
-				break
-		起点 = 位置
-		while 位置 < len(数据) and 数据[位置:位置 + 1].isdigit():
-			位置 += 1
-		return int(数据[起点:位置])
-
-	宽 = 下一个整数()
-	高 = 下一个整数()
-	最大灰度 = 下一个整数()
-	if 最大灰度 != 255:
-		raise ValueError("只支持 8 位 PGM")
-	位置 += 1  # 头部与像素数据之间的一个空白字符
-	像素 = np.frombuffer(数据[位置:位置 + 宽 * 高], dtype=np.uint8).reshape(高, 宽)
-	return 像素
+def 读取灰度PNG(路径):
+	return np.array(Image.open(路径).convert("L"))
 
 
-原图 = 读取PGM(os.path.join(基础目录, "flower.pgm"))
-模糊 = 读取PGM(os.path.join(输出目录, "blur.pgm"))
-边缘 = 读取PGM(os.path.join(输出目录, "edge.pgm"))
+原图 = 读取灰度PNG(os.path.join(基础目录, "flower.png"))
+模糊 = 读取灰度PNG(os.path.join(输出目录, "blur.png"))
+边缘 = 读取灰度PNG(os.path.join(输出目录, "edge.png"))
 
 图, 轴 = plt.subplots(1, 3, figsize=(13.5, 4.8))
 图.suptitle("示例 05：卷积算子处理 128×128 真实照片（scikit-learn 花卉样本）", fontsize=14)
 
 轴[0].imshow(原图, cmap="gray", vmin=0, vmax=255)
 轴[0].set_title("原图")
-图像1 = None
 
 轴[1].imshow(模糊, cmap="gray", vmin=0, vmax=255)
 轴[1].set_title("3×3 高斯模糊（冻结卷积核）")

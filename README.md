@@ -115,7 +115,7 @@ double 结果[8];
     ├── resource
     │   ├── 01_curve_fit
     │   ├── 02_spiral
-    │   ├── 05_conv_operator          # 含 128x128 真实照片 flower.pgm 与可视化脚本
+    │   ├── 05_conv_operator          # 含 128x128 真实照片 flower.png 与可视化脚本
     │   └── 06_monkey_orange
     ├── 结果展示
     └── sc
@@ -258,7 +258,7 @@ min(x, y)  = (x + y - |x - y|) / 2
 
 ### 05 卷积算子处理真实照片
 
-输入是 scikit-learn 自带花卉样本转成的 128x128 灰度 PGM。算子图：
+输入是 scikit-learn 自带花卉样本转成的 128x128 灰度 PNG。算子图：
 
 ```text
 拼接[
@@ -276,7 +276,11 @@ min(x, y)  = (x + y - |x - y|) / 2
 - 残差/做差只是系数固定的线性组合，不是不能改的特殊算子；
 - 同一个图里可以同时存在冻结参数和可训练参数（本示例可训练参数为 0）。
 
-`resource/05_conv_operator/make_flower_pgm.py` 可以从 scikit-learn 的样本照片重新生成这张 PGM。
+`resource/05_conv_operator/make_flower_png.py` 可以从 scikit-learn 的样本照片重新生成这张 PNG。
+图像读写由同目录的 `png_tool.c` 完成——它是一个自包含的最小 PNG 实现（8 位灰度、zlib 存储块、滤波器 0），
+不依赖 libpng；生成的文件是标准 PNG，OpenCV 和 Pillow 都能正常读取。需要读任意 PNG 时请换用 libpng。
+
+![真实照片卷积](神经网络/结果展示/05_conv_operator/05_conv_operator.png)
 
 ### 06 猴子接橙子
 
@@ -290,6 +294,10 @@ min(x, y)  = (x + y - |x - y|) / 2
 
 参数只有 71 个，用进化策略在参数空间里搜索（镜像采样、沿更好的方向更新），
 400 代后历史最好奖励达到满分；在未参与训练的 10 局上平均 `2.70/3`。
+可视化脚本会读取 C 程序输出的 `trajectory.csv`，用 Pillow 逐帧渲染成 `06_monkey_orange.gif`，
+并额外生成一张关键帧拼图。
+
+![猴子接橙子动画](神经网络/结果展示/06_monkey_orange/06_monkey_orange.gif)
 
 ## 可视化
 
@@ -312,7 +320,7 @@ python run/windows/visualize_06_monkey_orange.py
 - `predict.csv` / `grid.csv` / `samples.csv` / `trajectory.csv`：推理或可视化用的中间数据。
 - `weights.txt`：按算子树缩进打印的文本权重，并标注每块参数是“可训练”还是“冻结”。
 - `model.bin`：整棵算子图。
-- `*.pgm` 或 `*.png`：图像结果或图表。
+- `*.png`：图像结果或图表。
 
 ## 二进制模型格式（VOP2）
 

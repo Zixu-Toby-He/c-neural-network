@@ -5,11 +5,12 @@
 
 #include "demo_util.h"
 #include "neural.h"
+#include "png_tool.h"
 
 /*
  * 示例 05：用卷积算子处理一张真实照片
  *
- * 输入是一张 128x128 的灰度 PGM（由 scikit-learn 自带的花卉照片转换而来）。
+ * 输入是一张 128x128 的灰度 PNG（由 scikit-learn 自带的花卉照片转换而来）。
  * 算子图：
  *
  *     拼接[
@@ -23,6 +24,9 @@
  * 这里故意把卷积的 9 个权重 + 1 个偏置声明成“冻结参数”，
  * 用来说明参数块的设计：同一个图里，冻结参数不进参数池，训练器永远不会碰它们。
  * 线性组合的系数 {1, -1} 也是冻结的——残差、做差都只是这种固定线性组合的特例。
+ *
+ * 图像的读取和写出用同目录下 png_tool.c 里的最小 PNG 实现，
+ * 不依赖 libpng；它只支持本示例生成的 8 位灰度、非压缩块 PNG。
  */
 
 #define 项目名 "05_conv_operator"
@@ -30,146 +34,6 @@
 #define 图像高 128
 #define 像素个数 (图像宽 * 图像高)
 #define 预览边长 16
-
-static unsigned char* 读取整个文件(const char* 路径, size_t* 长度)
-{
-	FILE* 文件 = fopen(路径, "rb");
-	if (文件 == NULL)
-	{
-		return NULL;
-	}
-	if (fseek(文件, 0, SEEK_END) != 0)
-	{
-		fclose(文件);
-		return NULL;
-	}
-	long 文件长度 = ftell(文件);
-	if (文件长度 <= 0)
-	{
-		fclose(文件);
-		return NULL;
-	}
-	rewind(文件);
-	unsigned char* 缓冲 = (unsigned char*)malloc((size_t)文件长度);
-	if (缓冲 == NULL)
-	{
-		fclose(文件);
-		return NULL;
-	}
-	if (fread(缓冲, 1, (size_t)文件长度, 文件) != (size_t)文件长度)
-	{
-		free(缓冲);
-		fclose(文件);
-		return NULL;
-	}
-	fclose(文件);
-	*长度 = (size_t)文件长度;
-	return 缓冲;
-}
-
-// 从 PGM 文本头里读一个整数，跳过空白与 # 注释
-static bool 读取头部整数(const unsigned char* 数据, size_t 长度, size_t* 位置, unsigned int* 结果)
-{
-	while (*位置 < 长度)
-	{
-		unsigned char 字节 = 数据[*位置];
-		if (字节 == '#')
-		{
-			while (*位置 < 长度 && 数据[*位置] != '\n')
-			{
-				(*位置)++;
-			}
-		}
-		else if (字节 == ' ' || 字节 == '\t' || 字节 == '\r' || 字节 == '\n')
-		{
-			(*位置)++;
-		}
-		else
-		{
-			break;
-		}
-	}
-	if (*位置 >= 长度 || 数据[*位置] < '0' || 数据[*位置] > '9')
-	{
-		return false;
-	}
-	unsigned int 值 = 0;
-	while (*位置 < 长度 && 数据[*位置] >= '0' && 数据[*位置] <= '9')
-	{
-		值 = 值 * 10 + (unsigned int)(数据[*位置] - '0');
-		(*位置)++;
-	}
-	*结果 = 值;
-	return true;
-}
-
-// 读取 P5 二进制 PGM，返回按行存放的 0~255 灰度
-static unsigned char* 读取PGM(const char* 路径, unsigned int* 宽, unsigned int* 高)
-{
-	size_t 长度 = 0;
-	unsigned char* 数据 = 读取整个文件(路径, &长度);
-	if (数据 == NULL)
-	{
-		return NULL;
-	}
-	if (长度 < 2 || 数据[0] != 'P' || 数据[1] != '5')
-	{
-		free(数据);
-		return NULL;
-	}
-
-	size_t 位置 = 2;
-	unsigned int 宽值 = 0;
-	unsigned int 高值 = 0;
-	unsigned int 最大灰度 = 0;
-	if (!读取头部整数(数据, 长度, &位置, &宽值)
-		|| !读取头部整数(数据, 长度, &位置, &高值)
-		|| !读取头部整数(数据, 长度, &位置, &最大灰度)
-		|| 宽值 == 0 || 高值 == 0 || 最大灰度 != 255)
-	{
-		free(数据);
-		return NULL;
-	}
-	if (位置 >= 长度)
-	{
-		free(数据);
-		return NULL;
-	}
-	位置++;   // 跳过头结束处的单个空白字符
-	if (位置 + (size_t)宽值 * 高值 > 长度)
-	{
-		free(数据);
-		return NULL;
-	}
-
-	unsigned char* 像素 = (unsigned char*)malloc((size_t)宽值 * 高值);
-	if (像素 == NULL)
-	{
-		free(数据);
-		return NULL;
-	}
-	memcpy(像素, 数据 + 位置, (size_t)宽值 * 高值);
-	free(数据);
-	*宽 = 宽值;
-	*高 = 高值;
-	return 像素;
-}
-
-static bool 写出PGM(const char* 路径, const unsigned char* 像素, unsigned int 宽, unsigned int 高)
-{
-	FILE* 文件 = fopen(路径, "wb");
-	if (文件 == NULL)
-	{
-		return false;
-	}
-	fprintf(文件, "P5\n%u %u\n255\n", 宽, 高);
-	bool 成功 = fwrite(像素, 1, (size_t)宽 * 高, 文件) == (size_t)宽 * 高;
-	if (fclose(文件) != 0)
-	{
-		成功 = false;
-	}
-	return 成功;
-}
 
 static unsigned char 限制到字节(double 值)
 {
@@ -249,18 +113,18 @@ int main(void)
 	puts(" 示例 05：用卷积算子处理真实照片");
 	puts("========================================");
 
-	if (!程序目录文件路径(输入路径, sizeof(输入路径), "flower.pgm"))
+	if (!程序目录文件路径(输入路径, sizeof(输入路径), "flower.png"))
 	{
-		puts("无法定位 flower.pgm");
+		puts("无法定位 flower.png");
 		return 1;
 	}
 
 	unsigned int 宽 = 0;
 	unsigned int 高 = 0;
-	unsigned char* 原图 = 读取PGM(输入路径, &宽, &高);
+	unsigned char* 原图 = 读取PNG(输入路径, &宽, &高);
 	if (原图 == NULL)
 	{
-		printf("读取 PGM 失败：%s\n", 路径转UTF8(输入路径, 输入显示, sizeof(输入显示)));
+		printf("读取 PNG 失败：%s\n", 路径转UTF8(输入路径, 输入显示, sizeof(输入显示)));
 		return 1;
 	}
 	if (宽 != 图像宽 || 高 != 图像高)
@@ -344,8 +208,8 @@ int main(void)
 	打印预览(边缘图, "\n高频边缘（模糊图减原图，取绝对值）");
 
 	if (!准备子输出目录(输出目录, sizeof(输出目录), 项目名)
-		|| !拼接路径(模糊路径, sizeof(模糊路径), 输出目录, "blur.pgm")
-		|| !拼接路径(边缘路径, sizeof(边缘路径), 输出目录, "edge.pgm"))
+		|| !拼接路径(模糊路径, sizeof(模糊路径), 输出目录, "blur.png")
+		|| !拼接路径(边缘路径, sizeof(边缘路径), 输出目录, "edge.png"))
 	{
 		puts("输出路径准备失败");
 		free(输入);
@@ -356,10 +220,10 @@ int main(void)
 		销毁神经网络(网络);
 		return 1;
 	}
-	if (!写出PGM(模糊路径, 模糊图, 图像宽, 图像高)
-		|| !写出PGM(边缘路径, 边缘图, 图像宽, 图像高))
+	if (!写出PNG(模糊路径, 模糊图, 图像宽, 图像高)
+		|| !写出PNG(边缘路径, 边缘图, 图像宽, 图像高))
 	{
-		puts("PGM 写出失败");
+		puts("PNG 写出失败");
 	}
 	printf("\n输出目录：%s\n", 路径转UTF8(输出目录, 显示路径, sizeof(显示路径)));
 
