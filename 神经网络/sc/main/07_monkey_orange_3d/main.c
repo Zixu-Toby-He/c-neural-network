@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "dataset.h"
 #include "demo_util.h"
 #include "neural.h"
 
@@ -58,36 +57,8 @@
 
 static unsigned int 噪声状态 = 0x2468ACE1u;
 static unsigned int 场景状态 = 0x13579BDFu;
-static bool 示教模式 = false;
-static double 示教噪声 = 0.0;
 
 static double 限幅(double 值, double 下限, double 上限);
-
-/*
- * 示教控制器：根据橙子在随动系里的位置 p 和速度 v（由相邻两帧估计）预测落点，
- * 再按“在剩余时间内跑到落点”的速度指令发力。
- *
- * 注意：猴子看到的原始观测量仍然只有 [theta, phi, R]；
- * 策略网络额外看到它们相对于上一帧的变化率，相当于一层很短的视觉记忆，
- * 否则单帧观测无法判断斜抛橙子的速度和落点。
- */
-static void 示教动作(
-	double 世界px, double 世界py,
-	double 世界vx, double 世界vy,
-	double 朝向x, double 朝向y,
-	double* 动作
-)
-{
-	// rendezvous：希望相对速度 = -k·相对位置，于是相对位置指数收敛到 0
-	const double 位置增益 = 1.5;
-	double 加速度x = 世界vx + 位置增益 * 世界px;
-	double 加速度y = 世界vy + 位置增益 * 世界py;
-	double 体加速度x = 加速度x * 朝向x + 加速度y * 朝向y;
-	double 体加速度y = 加速度x * (-朝向y) + 加速度y * 朝向x;
-
-	动作[0] = 限幅(体加速度y / 猴子横向加速度, -1.0, 1.0);
-	动作[1] = 限幅(体加速度x / 猴子最大加速度, -1.0, 1.0);
-}
 
 static double 随机01(unsigned int* 状态)
 {
@@ -144,9 +115,7 @@ static double 跑一局(
 	unsigned int 种子,
 	轨迹记录_t* 轨迹,
 	场景信息_t* 场景,
-	unsigned int* 得分输出,
-	数据集_t* 示教集,
-	unsigned int* 示教样本数
+	unsigned int* 得分输出
 )
 {
 	场景状态 = 种子;
@@ -402,7 +371,7 @@ static double 评估参数(神经网络_t* 网络, const double* 参数, unsigne
 	double 总分 = 0;
 	for (unsigned int 局 = 0; 局 < 每局评估次数; 局++)
 	{
-		总分 += 跑一局(网络, 种子基数 + 局 * 7919u, NULL, NULL, NULL, NULL, NULL);
+		总分 += 跑一局(网络, 种子基数 + 局 * 7919u, NULL, NULL, NULL);
 	}
 	return 总分 / (double)每局评估次数;
 }
@@ -517,7 +486,7 @@ static void 评估接住(神经网络_t* 网络, const char* 名称, unsigned in
 	for (unsigned int 局 = 0; 局 < 局数; 局++)
 	{
 		unsigned int 本局 = 0;
-		总奖励 += 跑一局(网络, 900000u + 局 * 37u, NULL, NULL, &本局, NULL, NULL);
+		总奖励 += 跑一局(网络, 900000u + 局 * 37u, NULL, NULL, &本局);
 		总接住 += 本局;
 	}
 	printf("%s：%u 局平均接住 %.2f / %u，平均奖励 %.3f\n",
@@ -526,7 +495,6 @@ static void 评估接住(神经网络_t* 网络, const char* 名称, unsigned in
 
 int main(int argc, char** argv)
 {
-	char 克隆日志路径[4096];
 	char 训练日志路径[4096];
 	char 轨迹路径[4096];
 	char 场景路径[4096];
@@ -544,16 +512,11 @@ int main(int argc, char** argv)
 			代数 = (unsigned int)命令行代数;
 		}
 	}
-	if (argc > 2 && strcmp(argv[2], "teacher") == 0)
-	{
-		示教模式 = true;
-	}
-
 	puts("==================================================");
 	puts(" 示例 07：第一人称视角下的猴子接橙子（3D）");
 	puts("==================================================");
 
-	// 上下文窗口（4 帧 x 3 观测量 + 2 维上一步动作）-> 24 tanh -> 2 tanh
+	// 3 帧完整历史 + 当前 4 维（22 维） -> 24 tanh -> 2 tanh
 	向量算子_t* 隐藏矩阵 = 向量算子_新建_矩阵(观测维数, 隐藏单元数, true);
 	向量算子_t* 隐藏激励 = 向量算子_新建_激励(tanh激励函数, 隐藏单元数, NULL);
 	向量算子_t* 输出矩阵 = 向量算子_新建_矩阵(隐藏单元数, 动作维数, true);
@@ -583,7 +546,6 @@ int main(int argc, char** argv)
 	printf("每局 %u 个橙子，物理步长 1/120 s，每 %u 步决策一次\n\n", 橙子数, 决策间隔);
 
 	if (!准备子输出目录(输出目录, sizeof(输出目录), 项目名)
-		|| !拼接路径(克隆日志路径, sizeof(克隆日志路径), 输出目录, "imitation.csv")
 		|| !拼接路径(训练日志路径, sizeof(训练日志路径), 输出目录, "train.csv")
 		|| !拼接路径(轨迹路径, sizeof(轨迹路径), 输出目录, "trajectory.csv")
 		|| !拼接路径(场景路径, sizeof(场景路径), 输出目录, "scene.csv")
@@ -597,11 +559,10 @@ int main(int argc, char** argv)
 
 	// 不用老师：22 维上下文 + 接住结算奖励，直接 ES
 	评估接住(网络, "初始策略", 10);
-	训练策略(网络, 300, 24, 0.05, 0.05, 2028, 训练日志路径);
+	训练策略(网络, 代数, 24, 0.05, 0.05, 2028, 训练日志路径);
 	评估接住(网络, "ES 后的策略", 10);
 
 	// 演示视频用最终策略录制
-	示教模式 = false;
 	FILE* 轨迹文件 = fopen(轨迹路径, "w");
 	if (轨迹文件 == NULL)
 	{
@@ -613,9 +574,8 @@ int main(int argc, char** argv)
 	轨迹记录_t 轨迹 = { 轨迹文件, 0.0 };
 	场景信息_t 场景 = { 12.0, 0.0 };
 	unsigned int 演示得分 = 0;
-	跑一局(网络, 424242u, &轨迹, &场景, &演示得分, NULL, NULL);
+	跑一局(网络, 424242u, &轨迹, &场景, &演示得分);
 	fclose(轨迹文件);
-	示教模式 = false;
 
 	FILE* 场景文件 = fopen(场景路径, "w");
 	if (场景文件 != NULL)
