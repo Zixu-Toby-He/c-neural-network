@@ -116,7 +116,8 @@ double 结果[8];
     │   ├── 01_curve_fit
     │   ├── 02_spiral
     │   ├── 05_conv_operator          # 含 128x128 真实照片 flower.png 与可视化脚本
-    │   └── 06_monkey_orange
+    │   ├── 06_monkey_orange
+    │   └── 07_monkey_orange_3d
     ├── 结果展示
     └── sc
         ├── common
@@ -141,7 +142,8 @@ double 结果[8];
             ├── 02_spiral
             ├── 03_handmade_graph
             ├── 05_conv_operator
-            └── 06_monkey_orange
+            ├── 06_monkey_orange
+            └── 07_monkey_orange_3d
 ```
 
 ## 环境要求
@@ -191,6 +193,7 @@ mingw32-make.exe clean
 | `03_handmade_graph` | 手算权重做数学计算器，并存盘 → 重载验证 | 不训练，全部冻结 | 72 个冻结参数 |
 | `05_conv_operator` | 真实照片的高斯模糊与边缘提取 | 不训练，卷积核冻结 | 22 个冻结参数 |
 | `06_monkey_orange` | 物理引擎里的猴子接橙子 | 进化策略 400 代 | 71 个可训练参数 |
+| `07_monkey_orange_3d` | 第一人称 3D 接橙子，斜抛 + 随动坐标系 | 解析控制器演示，行为克隆作对照 | 242 个可训练参数（克隆网络） |
 
 ```powershell
 mingw32-make.exe run-01_curve_fit
@@ -198,6 +201,7 @@ mingw32-make.exe run-02_spiral
 mingw32-make.exe run-03_handmade_graph
 mingw32-make.exe run-05_conv_operator
 mingw32-make.exe run-06_monkey_orange
+mingw32-make.exe run-07_monkey_orange_3d
 ```
 
 几个示例支持命令行参数：
@@ -206,6 +210,8 @@ mingw32-make.exe run-06_monkey_orange
 .\run\windows\01_curve_fit.exe 8000 0.01        # 迭代次数、学习率
 .\run\windows\02_spiral.exe 3000 2.0            # 训练轮数、softmax 温度
 .\run\windows\06_monkey_orange.exe 800          # 进化代数
+.\run\windows\07_monkey_orange_3d.exe 300        # 行为克隆的 Adam 迭代次数
+.\run\windows\07_monkey_orange_3d.exe 1 teacher  # 只看手写示教控制器的表现
 ```
 
 ### 01 曲线拟合
@@ -299,6 +305,47 @@ min(x, y)  = (x + y - |x - y|) / 2
 
 ![猴子接橙子动画](神经网络/结果展示/06_monkey_orange/06_monkey_orange.gif)
 
+### 07 第一人称 3D 接橙子
+
+人站在 12 米外、8 米高的细塔上，把橙子以斜抛 / 平抛抛向猴子前方 4.5~7.5 米的空地；
+猴子只能在 z = 0 的平面上运动。
+
+坐标系：
+
+- 静止系：右手系，z 轴向上；
+- 随动系：原点在猴子位置，z 轴与静止系相同，x 轴指向猴子上一时刻的速度方向，
+  y = z × x（因此指向猴子的左侧）。猴子的观察与决策都在随动系里。
+
+观察 `[theta, phi, R]`：theta 是橙子在随动系中的方位角，phi 是仰角，
+R 是橙子张开的视场角（角直径 `2·atan(橙子半径 / 距离)`）。
+猴子看不到真实距离 r，只能从 R 推断远近。
+为了让斜抛橙子的速度可被观测，策略输入还包含这三者的变化率和猴子自身的转向角速度
+（很短的视觉记忆 + 本体感觉），共 7 维；动作仍是 `[fn, fr]`，均经 tanh 限制。
+
+物理模型：
+
+- 1/120 秒步长，每 6 个物理步决策一次（20 Hz），决策之间保持上一次动作；
+- `fr` / `fn` 直接给出径向 / 横向加速度指令；可用径向加速度在低速段是恒力（a_max），
+  高速段受恒功率限制（p_max / v），再叠加与速度方向相反的二次阻力；
+- 橙子受重力与空气阻力，抛掷的起点、落点和初速都有随机性。
+
+控制与结果：
+
+- 演示视频用一个解析的 rendezvous 控制器（相对位置 + 相对速度）录制：
+  在未参与训练的 10 局上平均接住 `3.60/4`，录制演示局 `4/4`；
+- 同一条 7 维观测上的行为克隆（3000 条数据、Adam 300 次）只有 `1.70/4`：
+  单帧视觉加一阶变化率仍不足以稳定观测自身速度和转向，这是下一步给策略加循环状态的动机；
+- 因此 GIF 展示的是解析控制器的真实抛物运动，而 06 展示的是完全由网络学出来的策略。
+
+渲染：环境里没有可用的 3D 引擎，所以用 numpy + Pillow 写了一个轻量的软件透视渲染器，
+输出左右分屏：左边是猴子第一人称（朝向跟随随动系 x 轴，固定 18° 俯仰），
+右边是投掷者视角（站在高台上，视线取橙子与猴子方向的加权角平分线，
+视场角按两者夹角和橙子自身角半径自适应，保证橙子和猴子都在画面里）。
+地面网格、细塔、投掷者、橙子和猴子按深度排序，橙子出画面时显示边缘指示器。
+C 端只输出轨迹，Python 渲染成 GIF。
+
+![第一人称 3D 接橙子](神经网络/结果展示/07_monkey_orange_3d/07_monkey_orange_3d.gif)
+
 ## 可视化
 
 可视化脚本位于 `resource/<示例名>/`，构建时会被复制到运行目录。运行 C 程序生成数据后：
@@ -308,6 +355,7 @@ python run/windows/visualize_01_curve_fit.py
 python run/windows/visualize_02_spiral.py
 python run/windows/visualize_05_conv_operator.py
 python run/windows/visualize_06_monkey_orange.py
+python run/windows/visualize_07_monkey_orange_3d.py
 ```
 
 图片写到对应的 `run/<平台>/output/<示例名>/`。`神经网络/结果展示` 中保存了已生成的结果。
@@ -317,7 +365,8 @@ python run/windows/visualize_06_monkey_orange.py
 训练类示例会在 `run/<平台>/output/<示例名>/` 下生成：
 
 - `train.csv`：训练日志，列 `i,diff`（或 `gen,mean,best`）。
-- `predict.csv` / `grid.csv` / `samples.csv` / `trajectory.csv`：推理或可视化用的中间数据。
+- `imitation.csv`：行为克隆的损失曲线（示例 07）。
+- `predict.csv` / `grid.csv` / `samples.csv` / `trajectory.csv` / `scene.csv`：推理或可视化用的中间数据。
 - `weights.txt`：按算子树缩进打印的文本权重，并标注每块参数是“可训练”还是“冻结”。
 - `model.bin`：整棵算子图。
 - `*.png`：图像结果或图表。
